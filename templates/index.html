@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Încărcare Media</title>
+    <link rel="stylesheet" href="/static/index.css">
+</head>
+<body>
+<div class="container">
+    <h2>Încărcare Fișiere Media</h2>
+    <h3>Încarcă maxim 3 imagini sau videoclipuri simultan</h3>
+    
+    {% if error %}
+    <div class="error-message">
+        <p>{{ error }}</p>
+    </div>
+    {% endif %}
+    
+    {% if success_message %}
+    <div class="success-message">
+        <p>{{ success_message }}</p>
+    </div>
+    {% endif %}
+    
+    {% if session_id %}
+    <div class="info-message">
+        <p>ID Sesiune: <strong>{{ session_id }}</strong></p>
+    </div>
+    {% endif %}
+    
+    <form method="POST" enctype="multipart/form-data" action="/upload">
+        <div class="file-input-container">
+            <input type="file" name="files" id="files" multiple accept="image/*,video/*" max="3">
+            <div class="file-types">
+                Tipuri suportate: PNG, JPG, JPEG, GIF, BMP, WEBP, MP4, AVI, MOV, WMV, FLV, WEBM, MKV
+            </div>
+            <label for="files" class="file-label">
+                📁 Alege Fișiere (Max 3)
+            </label>
+            <input type="submit" value="🚀 Încarcă Fișiere" class="submit-btn">
+        </div>
+    </form>
+    
+    {% if files_data %}
+        <div class="media-grid">
+            {% for file_info in files_data %}
+                <div class="media-item">
+                    {% if file_info.type == 'image' %}
+                        <div class="image-container">
+                            <img src="/static/{{ file_info.filename }}" alt="{{ file_info.filename }}" class="original-image">
+                            <div id="annotated-{{ file_info.filename }}" class="annotated-image-container" style="display: none;">
+                                <h5>🎯 Rezultat Detecție Best Model:</h5>
+                                <img class="annotated-image" alt="Adnotat {{ file_info.filename }}">
+                            </div>
+                        </div>
+                    {% elif file_info.type == 'video' %}
+                        <div class="video-container">
+                            <video controls class="video-player">
+                                <source src="/static/{{ file_info.filename }}" type="{{ file_info.mime_type }}">
+                                Browser-ul tău nu suportă redarea video.
+                            </video>
+                        </div>
+                    {% endif %}
+                    
+                    <div class="file-info">
+                        <p class="filename">📁 <strong>{{ file_info.filename }}</strong></p>
+                        <p class="file-type">📄 Tip: {{ file_info.type.title() }}</p>
+                        {% if file_info.width and file_info.height %}
+                        <p class="dimensions">📐 Dimensiuni: {{ file_info.width }}×{{ file_info.height }}</p>
+                        {% endif %}
+                        {% if file_info.file_size_bytes %}
+                        <p class="file-size">💾 Mărime: {{ "%.2f"|format(file_info.file_size_bytes / 1024 / 1024) }} MB</p>
+                        {% endif %}
+                        
+                        <div class="button-group">
+                            {% if file_info.type == 'image' %}
+                            <button class="yolo-btn" onclick="runYoloDetection('{{ file_info.filename }}')">
+                                🎯 Detecție Best Model
+                            </button>
+                            {% endif %}
+                            <button class="delete-btn" onclick="deleteFile('{{ file_info.filename }}')">
+                                🗑️ Șterge Fișier
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            {% endfor %}
+        </div>
+    
+    <div class="batch-operations">
+        <h3>🚀 Operațiuni în Lot</h3>
+        <button class="batch-btn" onclick="runBatchYoloDetection()">
+            🎯 Rulează Best Model pe Toate Imaginile
+        </button>
+        <div class="confidence-control">
+            <label for="confidence">Prag de Încredere:</label>
+            <input type="range" id="confidence" min="0.1" max="1.0" step="0.1" value="0.5">
+            <span id="confidenceValue">0.5</span>
+        </div>
+        <button class="batch-btn delete-all-btn" onclick="deleteAllFiles()">
+            🗑️ Șterge Toate Fișierele
+        </button>
+    </div>
+    {% endif %}
+    
+    <div id="yolo-results" class="yolo-results" style="display: none;">
+        <h3>🎯 Rezultate Detecție Best Model</h3>
+        <div id="results-content"></div>
+    </div>
+    
+    <div class="api-info">
+        <h3>🔗 Endpoint-uri API pentru Integrare ML</h3>
+        <div class="api-endpoints">
+            <p><code>GET /api/metadata</code> - Obține toate metadatele fișierelor</p>
+            <p><code>GET /api/files/images</code> - Obține doar fișierele imagine</p>
+            <p><code>GET /api/files/videos</code> - Obține doar fișierele video</p>
+            <p><code>GET /api/yolo/detect/&lt;filename&gt;</code> - Rulează detecția YOLO pe imagine</p>
+            <p><code>GET /api/yolo/batch</code> - Rulează YOLO pe toate imaginile</p>
+            <p><code>DELETE /api/delete/&lt;filename&gt;</code> - Șterge un fișier specific</p>
+            <p><code>DELETE /api/delete/all</code> - Șterge toate fișierele</p>
+        </div>
+    </div>
+</div>
+
+<script>
+// Check server status on page load
+document.addEventListener('DOMContentLoaded', function() {
+    checkServerStatus();
+});
+
+// Server status check
+function checkServerStatus() {
+    console.log('🔍 Checking server status...');
+    
+    fetch('/api/metadata')
+        .then(response => {
+            console.log(`📡 Server response status: ${response.status}`);
+            if (response.ok) {
+                console.log('✅ Server is running and accessible');
+                return response.json();
+            } else {
+                console.warn('⚠️ Server responded with error:', response.status);
+                throw new Error(`HTTP ${response.status}`);
+            }
+        })
+        .then(data => {
+            console.log('📊 Server data received:', data);
+        })
+        .catch(error => {
+            console.error('❌ Server connection failed:', error);
+            console.error('❌ Error details:', {
+                name: error.name,
+                message: error.message,
+                stack: error.stack
+            });
+            
+            const warningMsg = '⚠️ Problema de conexiune cu serverul!\n\n' +
+                'Detalii eroare: ' + error.message + '\n\n' +
+                'Verifică:\n' +
+                '1. Serverul Flask rulează pe localhost:5000\n' +
+                '2. Nu există blocare firewall\n' +
+                '3. Portul 5000 nu este ocupat de altă aplicație\n\n' +
+                'Detecția YOLO nu va funcționa fără conexiune la server.';
+            
+            // Afișează eroarea după o întârziere
+            setTimeout(() => alert(warningMsg), 1000);
+        });
+}
+
+// Update confidence value display
+document.getElementById('confidence').addEventListener('input', function(e) {
+    document.getElementById('confidenceValue').textContent = e.target.value;
+});
+
+// Update file input display
+document.getElementById('files').addEventListener('change', function(e) {
+    const fileLabel = document.querySelector('.file-label');
+    const fileCount = e.target.files.length;
+    if (fileCount > 0) {
+        fileLabel.textContent = `📁 ${fileCount} fișier(e) selectat(e)`;
+    } else {
+        fileLabel.textContent = '📁 Alege Fișiere (Max 3)';
+    }
+});
+
+// Delete individual file
+function deleteFile(filename) {
+    if (!confirm(`Ești sigur că vrei să ștergi fișierul "${filename}"?`)) {
+        return;
+    }
+    
+    fetch(`/api/delete/${filename}`, { method: 'DELETE' })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(`✅ ${data.message}`);
+                location.reload();
+            } else {
+                alert(`❌ Eroare: ${data.error}`);
+            }
+        })
+        .catch(error => {
+            console.error('Eroare:', error);
+            alert('Eroare la ștergerea fișierului');
+        });
+}
+
+// Delete all files
+function deleteAllFiles() {
+    if (!confirm('Ești sigur că vrei să ștergi TOATE fișierele? Această acțiune nu poate fi anulată!')) {
+        return;
+    }
+    
+    fetch('/api/delete/all', { method: 'DELETE' })
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                alert(`✅ ${data.message}`);
+                location.reload();
+            } else {
+                alert(`❌ Eroare: ${data.error}`);
+            }
+        })
+        .catch(error => {
+            console.error('Eroare:', error);
+            alert('Eroare la ștergerea fișierelor');
+        });
+}
+
+// YOLO Detection Functions
+function runYoloDetection(filename) {
+    const confidence = document.getElementById('confidence')?.value || 0.5;
+    const button = event.target;
+    
+    console.log(`🔍 Starting YOLO detection for ${filename} with confidence ${confidence}`);
+    
+    // Show loading state
+    button.textContent = '🔄 Detectez...';
+    button.disabled = true;
+    
+    fetch(`/api/yolo/detect/${filename}?confidence=${confidence}`)
+        .then(response => {
+            console.log(`📡 Response status: ${response.status}`);
+            console.log(`📡 Response ok: ${response.ok}`);
+            console.log(`📡 Response type: ${response.type}`);
+            
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+            
+            return response.json();
+        })
+        .then(data => {
+            button.textContent = '🎯 Detecție Best Model';
+            button.disabled = false;
+            
+            console.log('📊 YOLO Response:', data);
+            
+            if (data.error) {
+                console.error('❌ YOLO Error:', data);
+                const errorMsg = `🚨 Eroare YOLO 🚨\n\n` +
+                    `Eroare: ${data.error}\n` +
+                    `Mesaj: ${data.message || 'Eroare necunoscută'}\n` +
+                    (data.details ? `\nDetalii: ${data.details}` : '');
+                
+                alert(errorMsg);
+                return;
+            }
+            
+            displayYoloResults(data, filename);
+        })
+        .catch(error => {
+            button.textContent = '🎯 Detecție Best Model';
+            button.disabled = false;
+            console.error('❌ Network/Parse Error:', error);
+            console.error('❌ Error type:', error.name);
+            console.error('❌ Error message:', error.message);
+            
+            const errorMsg = `🚨 Eroare de Conectare 🚨\n\n` +
+                `Nu s-a putut conecta la serverul YOLO.\n` +
+                `Tip eroare: ${error.name}\n` +
+                `Verifică:\n` +
+                `1. Serverul Flask rulează pe localhost:5000\n` +
+                `2. Fișierul ${filename} există în static/\n` +
+                `3. Modelul best.pt este instalat\n` +
+                `4. Nu există erori în consolă (F12)\n\n` +
+                `Detalii tehnice: ${error.message}`;
+                
+            alert(errorMsg);
+        });
+}
+
+function runBatchYoloDetection() {
+    const confidence = document.getElementById('confidence')?.value || 0.5;
+    const button = event.target;
+    
+    button.textContent = '🔄 Procesez Toate Imaginile...';
+    button.disabled = true;
+    
+    fetch(`/api/yolo/batch?confidence=${confidence}`)
+        .then(response => response.json())
+        .then(data => {
+            button.textContent = '🎯 Rulează YOLO pe Toate Imaginile';
+            button.disabled = false;
+            
+            if (data.error) {
+                alert(`Eroare: ${data.error}\nMesaj: ${data.message || 'Eroare necunoscută'}`);
+                return;
+            }
+            
+            displayBatchResults(data);
+        })
+        .catch(error => {
+            button.textContent = '🎯 Rulează YOLO pe Toate Imaginile';
+            button.disabled = false;
+            console.error('Eroare:', error);
+            alert('Eroare la rularea detecției YOLO în lot');
+        });
+}
+
+function displayYoloResults(data, filename) {
+    const resultsDiv = document.getElementById('yolo-results');
+    const contentDiv = document.getElementById('results-content');
+    
+    // Show annotated image in the media item
+    showAnnotatedImage(filename, data.annotated_image_path);
+    
+    let html = `
+        <div class="detection-result">
+            <h4>📸 ${filename}</h4>
+            <p><strong>Obiecte Detectate:</strong> ${data.total_objects_detected}</p>
+            <p><strong>Model:</strong> ${data.model_used}</p>
+            <p><strong>Prag de Încredere:</strong> ${data.confidence_threshold}</p>
+    `;
+    
+    if (data.detections && data.detections.length > 0) {
+        html += '<div class="detections-list"><h5>Obiecte Detectate:</h5>';
+        data.detections.forEach((det, index) => {
+            html += `
+                <div class="detection-item">
+                    <span class="object-name">${det.class_name}</span>
+                    <span class="confidence">${(det.confidence * 100).toFixed(1)}%</span>
+                    <span class="bbox-info">📐 ${Math.round(det.bbox.width)}×${Math.round(det.bbox.height)}</span>
+                </div>
+            `;
+        });
+        html += '</div>';
+        
+        if (data.object_summary) {
+            html += '<div class="object-summary"><h5>Sumar:</h5>';
+            for (const [obj, count] of Object.entries(data.object_summary.object_counts)) {
+                html += `<span class="object-count">${obj}: ${count}</span>`;
+            }
+            html += '</div>';
+        }
+    } else {
+        html += '<p class="no-objects">Niciun obiect detectat cu pragul de încredere actual.</p>';
+    }
+    
+    if (data.annotated_image_path) {
+        html += `
+            <div class="annotated-link">
+                <button onclick="toggleAnnotatedView('${filename}')" class="toggle-view-btn">
+                    👁️ Comută Vizualizare Adnotată
+                </button>
+                <a href="/${data.annotated_image_path}" target="_blank" class="view-full-btn">🔍 Vezi Mărime Completă</a>
+            </div>
+        `;
+    }
+    
+    html += '</div>';
+    
+    contentDiv.innerHTML = html;
+    resultsDiv.style.display = 'block';
+    resultsDiv.scrollIntoView({ behavior: 'smooth' });
+}
+
+function showAnnotatedImage(filename, annotatedPath) {
+    if (!annotatedPath) return;
+    
+    const annotatedContainer = document.getElementById(`annotated-${filename}`);
+    const annotatedImg = annotatedContainer.querySelector('.annotated-image');
+    
+    if (annotatedContainer && annotatedImg) {
+        // Add cache buster to ensure fresh image
+        const cacheBuster = new Date().getTime();
+        annotatedImg.src = `/${annotatedPath}?v=${cacheBuster}`;
+        annotatedContainer.style.display = 'block';
+        
+        // Scroll to show the annotated image
+        setTimeout(() => {
+            annotatedContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
+    }
+}
+
+function toggleAnnotatedView(filename) {
+    const annotatedContainer = document.getElementById(`annotated-${filename}`);
+    
+    if (annotatedContainer) {
+        if (annotatedContainer.style.display === 'none') {
+            annotatedContainer.style.display = 'block';
+            annotatedContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } else {
+            annotatedContainer.style.display = 'none';
+        }
+    }
+}
+
+function displayBatchResults(data) {
+    const resultsDiv = document.getElementById('yolo-results');
+    const contentDiv = document.getElementById('results-content');
+    
+    const summary = data.batch_summary;
+    
+    // Show all annotated images
+    if (data.batch_results) {
+        data.batch_results.forEach(result => {
+            if (result.annotated_image_path && !result.error) {
+                showAnnotatedImage(result.filename, result.annotated_image_path);
+            }
+        });
+    }
+    
+    let html = `
+        <div class="batch-results">
+            <h4>📊 Rezultate Procesare în Lot</h4>
+            <div class="batch-stats">
+                <p><strong>Imagini Procesate:</strong> ${data.total_images_processed}</p>
+                <p><strong>Reușite:</strong> ${summary.successful_predictions}</p>
+                <p><strong>Eșuate:</strong> ${summary.failed_predictions}</p>
+                <p><strong>Total Obiecte:</strong> ${summary.total_objects_detected}</p>
+                <p><strong>Medie Obiecte/Imagine:</strong> ${summary.average_objects_per_image}</p>
+            </div>
+    `;
+    
+    if (summary.most_common_objects && summary.most_common_objects.length > 0) {
+        html += '<div class="common-objects"><h5>Obiecte Cele Mai Frecvente:</h5>';
+        summary.most_common_objects.forEach(([obj, count]) => {
+            html += `<span class="object-count">${obj}: ${count}</span>`;
+        });
+        html += '</div>';
+    }
+    
+    // Show individual results
+    if (data.batch_results && data.batch_results.length > 0) {
+        html += '<div class="individual-results"><h5>Rezultate Individuale:</h5>';
+        data.batch_results.forEach((result, index) => {
+            if (!result.error) {
+                html += `
+                    <div class="batch-item">
+                        <span class="filename">📸 ${result.filename}</span>
+                        <span class="object-count-small">${result.total_objects_detected} obiecte</span>
+                        <button onclick="toggleAnnotatedView('${result.filename}')" class="mini-toggle-btn">👁️</button>
+                    </div>
+                `;
+            }
+        });
+        html += '</div>';
+    }
+    
+    html += '</div>';
+    
+    contentDiv.innerHTML = html;
+    resultsDiv.style.display = 'block';
+    resultsDiv.scrollIntoView({ behavior: 'smooth' });
+}
+
+function cleanupAnnotatedImages() {
+    fetch('/api/cleanup', { method: 'POST' })
+        .then(response => response.json())
+        .then(data => {
+            if (data.error) {
+                alert(`Eroare: ${data.error}`);
+            } else {
+                alert(`✅ ${data.message}`);
+            }
+        })
+        .catch(error => {
+            console.error('Eroare:', error);
+            alert('Eroare la curățarea imaginilor');
+        });
+}
+</script>
+</body>
+</html>

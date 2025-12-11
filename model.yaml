@@ -1,0 +1,44 @@
+# Optimized hyperparameters for YOLOv11s - Speed & Accuracy Balance
+# model.yaml - Valorant Enemy Detection
+mode: train
+model: yolo11s.pt       # Correct YOLOv11s model name
+data: "C:\\Users\\andre\\Downloads\\fridge food images.v14-yolo-nass-model-training.yolov11.zip"
+epochs: 50            # Increased for better convergence
+imgsz: 640              # Higher resolution for better localization
+batch: 32              # Reduced batch to accommodate larger images
+device: 0               # GPU training
+
+# Learning Rate Schedule - Optimized for small objects (enemies)
+lr0: 0.01               # Higher initial learning rate for faster convergence
+lrf: 0.001              # Lower final LR for fine-tuning
+momentum: 0.937         # SGD momentum (good default)
+weight_decay: 0.0005    # L2 regularization
+
+# Warmup parameters
+warmup_epochs: 3.0
+warmup_momentum: 0.8
+warmup_bias_lr: 0.1
+
+# Data Augmentation - Optimized for precise localization
+hsv_h: 0.010           # Reduced hue augmentation
+hsv_s: 0.5             # Reduced saturation augmentation  
+hsv_v: 0.3             # Reduced value augmentation
+degrees: 2.0           # Minimal rotation for precise boxes
+translate: 0.05        # Reduced translation
+scale: 0.3             # Reduced scale augmentation
+shear: 0.0             # No shear for gaming
+perspective: 0.00005   # Minimal perspective
+flipud: 0.0            # No vertical flip for gaming
+fliplr: 0.3            # Reduced horizontal flip
+mixup: 0.05            # Reduced mixup for cleaner boundaries
+
+# Training optimization
+patience: 50           # Early stopping patience
+save_period: 10        # Save model every 10 epochs
+workers: 8             # Data loading workers
+amp: true              # Automatic Mixed Precision for speed
+close_mosaic: 10       # Disable mosaic in last N epochs
+
+
+
+

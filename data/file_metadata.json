@@ -1,0 +1,42 @@
+{
+  "uploads": [
+    {
+      "timestamp": "2025-12-11T23:30:05.786972",
+      "session_id": 1,
+      "files": [
+        {
+          "filename": "refrigerator-full-healthy-food-24502134.webp",
+          "original_filename": "refrigerator-full-healthy-food-24502134.webp",
+          "type": "image",
+          "file_path": "static\\refrigerator-full-healthy-food-24502134.webp",
+          "upload_timestamp": "2025-12-11T23:30:05.619228",
+          "file_size_bytes": 73816,
+          "mime_type": null,
+          "width": 723,
+          "height": 900,
+          "mode": "RGB",
+          "format": "WEBP",
+          "has_transparency": false,
+          "aspect_ratio": 0.8,
+          "total_pixels": 650700
+        },
+        {
+          "filename": "download.jpg",
+          "original_filename": "download.jpg",
+          "type": "image",
+          "file_path": "static\\download.jpg",
+          "upload_timestamp": "2025-12-11T23:30:05.777656",
+          "file_size_bytes": 9360,
+          "mime_type": "image/jpeg",
+          "width": 181,
+          "height": 278,
+          "mode": "RGB",
+          "format": "JPEG",
+          "has_transparency": false,
+          "aspect_ratio": 0.65,
+          "total_pixels": 50318
+        }
+      ]
+    }
+  ]
+}
